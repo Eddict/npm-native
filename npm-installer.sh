@@ -26,6 +26,11 @@ ADMIN_PORT=81
 INSTALL_MODE=""   # fresh | update | verify  (set by mode selection below)
 VERBOSE=false     # true = show all step output, false = quiet (main steps only)
 
+# EF: need to export so can be used in python heredoc later on
+export GIT_OWNER="Eddict"
+export GIT_REPO="nginx-proxy-manager"
+GIT_URL="https://github.com/${GIT_OWNER}/${GIT_REPO}.git"
+
 # Secure temp files — mktemp prevents symlink attacks in /tmp
 _VITE_PATCH=$(mktemp /tmp/npm-vite-patch.XXXXXX.py)
 _TSCONFIG_PATCH=$(mktemp /tmp/npm-tsconfig-patch.XXXXXX.py)
@@ -87,7 +92,7 @@ done
 # Auto-detect latest NPM version from GitHub if not specified
 # ---------------------------------------------------------------------------
 if [[ -z "${NPM_VERSION}" ]]; then
-    _LATEST=$(curl -sf --max-time 10         "https://api.github.com/repos/NginxProxyManager/nginx-proxy-manager/releases/latest"         | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))"         2>/dev/null || true)
+    _LATEST=$(curl -sf --max-time 10 "https://api.github.com/repos/${GIT_OWNER}/${GIT_REPO}/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))" 2>/dev/null || true)
     if [[ -n "${_LATEST}" ]]; then
         NPM_VERSION="${_LATEST}"
     else
@@ -652,12 +657,20 @@ command -v git &>/dev/null || apt-get install -y --no-install-recommends git -qq
 # Clean and recreate build workspace
 rm -rf "${NPM_TMP}"
 
-GIT_URL="https://github.com/NginxProxyManager/nginx-proxy-manager.git"
 info "Cloning v${NPM_VERSION} (shallow, ~60 MB)..."
 vrun git clone --depth 1 --branch "v${NPM_VERSION}" "${GIT_URL}" "${NPM_TMP}" --config advice.detachedHead=false
 [[ -d "${NPM_TMP}/frontend" ]] || die "Clone incomplete — frontend/ directory missing."
 
 log "Source cloned to ${NPM_TMP}" 
+
+# ---------------------------------------------------------------------------
+# Fix pnpm build script error
+# https://github.com/njordium/npm-native/issues/4#issue-4421630916
+# ---------------------------------------------------------------------------
+log "Fix pnpm build script error"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &> /dev/null && pwd)
+cp "$SCRIPT_DIR/pnpm-workspace-frontend.yaml" "${NPM_TMP}/frontend/pnpm-workspace.yaml"
+cp "$SCRIPT_DIR/pnpm-workspace-backend.yaml" "${NPM_TMP}/backend/pnpm-workspace.yaml"
 
 # ---------------------------------------------------------------------------
 # Build the frontend
@@ -756,11 +769,13 @@ fi
 info "Pruning pnpm store (removes orphaned packages from previous runs)..."
 pnpm store prune --force 2>/dev/null || true
 info "Verifying pnpm store integrity..."
-if pnpm store verify 2>/dev/null; then
+if pnpm store status 2>/dev/null; then
     log "pnpm store: OK"
 else
-    warn "pnpm store has corrupted entries — forcing re-download of affected packages"
-    # pnpm store verify already re-fetches any bad entries, so this is informational only
+    warn "pnpm store has corrupted entries — clearing store to force fresh re-downloads"
+    # pnpm store status does NOT auto-repair. We must wipe the store or force a fresh install.
+    # Wiping the store path is the safest way to guarantee corrupted files are gone.
+    rm -rf ~/.local/share/pnpm/store 2>/dev/null || true
 fi
 
 info "Installing frontend dependencies..."
@@ -826,8 +841,11 @@ imports = re.findall(r'from\s+[\'"]./lang/([^\'"]+\.json)[\'"]', src)
 en_path = os.path.join(lang_dir, "en.json")
 en_written = False
 if _urllib_ok:
-    URL = ("https://raw.githubusercontent.com/NginxProxyManager"
-           "/nginx-proxy-manager/develop/frontend/src/locale/src/en.json")
+    # Fetch from environment variables safely
+    git_owner = os.environ.get("GIT_OWNER", "")
+    git_repo = os.environ.get("GIT_REPO", "")
+    URL = f"https://raw.githubusercontent.com/{git_owner}/{git_repo}/develop/frontend/src/locale/src/en.json"
+
     try:
         with urlopen(URL, timeout=10) as r:
             src_data = json.loads(r.read())
