@@ -106,6 +106,8 @@ Produces a dashboard similar to:
   [PASS] nginx-proxy-manager  active  PID=1234  MEM=132MB
   [PASS] nginx-proxy-manager  enabled (auto-starts on reboot)
   [PASS] nginx               active  (nginx/1.26.3)
+         (distro-packaged via apt -- version follows OS repository, not nginx.org upstream)
+  [PASS] nginx               enabled (auto-starts on reboot)
   [PASS] nginx config        syntax OK
 -- Network & API --
   [PASS] backend process     port 3000 bound (Node.js backend listening)
@@ -121,6 +123,7 @@ Produces a dashboard similar to:
 The script builds NPM entirely from source:
 
 1. **System packages** -- curl, git, nginx, certbot, build-essential, jq, rsync
+   > **Note:** `nginx` is installed from the OS/distro apt repository (Debian or Ubuntu packages), not from nginx.org upstream. The installed nginx version will match whatever the distro provides (e.g. `1.26.x` on Debian 12, `1.28.x` on Ubuntu 25.04) and may differ from the latest upstream nginx.org release.
 2. **Node.js 22 LTS** -- via NodeSource repository (includes npm)
 3. **Source clone** -- shallow git clone of the target NPM release tag
 4. **Frontend build** -- `pnpm install -> pnpm upgrade -> pnpm build` (React/Vite)

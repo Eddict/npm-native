@@ -285,6 +285,7 @@ if [[ "${INSTALL_MODE}" == "verify" ]]; then
     if systemctl is-active --quiet nginx 2>/dev/null; then
         _NGINX_V=$(nginx -v 2>&1 | grep -oP 'nginx/[\d.]+' || echo "nginx")
         _pok  "nginx                active  (${_NGINX_V})"
+        echo -e "       ${DIM}(distro-packaged via apt — version follows OS repository, not nginx.org upstream)${NC}"
     else
         _pfail "nginx                NOT running"
     fi
@@ -552,6 +553,11 @@ vrun apt-get install -y --no-install-recommends \
     python3-certbot-nginx
 
 log "System packages installed."
+# nginx is installed from the OS/distro apt repository — the installed version
+# reflects what the distro packages (e.g. 1.26.x on Debian 12, 1.28.x on Ubuntu
+# 25.04) and may differ from the latest upstream nginx.org release.
+_NGINX_PKG_V=$(nginx -v 2>&1 | grep -oP 'nginx/[\d.]+' || echo "nginx (version unknown)")
+info "nginx installed: ${_NGINX_PKG_V} (distro package — version follows OS repository)"
 
 # ---------------------------------------------------------------------------
 # Create /opt/certbot Python virtualenv
